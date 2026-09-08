@@ -1,0 +1,13 @@
+﻿<Application x:Class="Arcaea_B50_Tool.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Arcaea_B50_Tool"
+             xmlns:vm="clr-namespace:Arcaea_B50_Tool.ViewModel"
+             xmlns:view="clr-namespace:Arcaea_B50_Tool.View"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <DataTemplate DataType="{x:Type vm:AddInfoViewModel}">
+            <view:AddInfoView/>
+        </DataTemplate>
+    </Application.Resources>
+</Application>
