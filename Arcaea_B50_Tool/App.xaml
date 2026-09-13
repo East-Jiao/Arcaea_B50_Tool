@@ -1,4 +1,4 @@
-﻿<Application x:Class="Arcaea_B50_Tool.App"
+<Application x:Class="Arcaea_B50_Tool.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Arcaea_B50_Tool"
@@ -6,8 +6,28 @@
              xmlns:view="clr-namespace:Arcaea_B50_Tool.View"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <DataTemplate DataType="{x:Type vm:AddInfoViewModel}">
-            <view:AddInfoView/>
-        </DataTemplate>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!--主题字典：运行时由 SettingsService.ApplyTheme 整体替换，实现深浅色切换-->
+                <ResourceDictionary Source="Theme/Light.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!--ViewModel → View 的映射：ContentControl 内容是 VM 时，按这里渲染出对应 View-->
+            <DataTemplate DataType="{x:Type vm:AddInfoViewModel}">
+                <view:AddInfoView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:GetInfoViewModel}">
+                <view:GetInfoView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:GenB50ViewModel}">
+                <view:GenB50View/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ChartB50ViewModel}">
+                <view:ChartB50View/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+                <view:SettingsView/>
+            </DataTemplate>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

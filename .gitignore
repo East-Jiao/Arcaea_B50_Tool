@@ -361,3 +361,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# ==== Arcaea_B50_Tool ====
+# 运行时生成的数据与快照（平时在 bin 下已被忽略，这里防止挪到仓库其它位置）
+Data/
+B50/

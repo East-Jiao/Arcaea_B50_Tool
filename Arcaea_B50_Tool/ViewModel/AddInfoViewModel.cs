@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using CommunityToolkit.Mvvm;
@@ -14,7 +14,6 @@ namespace Arcaea_B50_Tool.ViewModel
 {
     public partial class AddInfoViewModel : ObservableObject
     {
-        //[ObservableProperty] public partial string FileName { get; set; } = "default";
         [ObservableProperty] public partial BitmapImage? ImagePreview { get; set; }
         [ObservableProperty] public partial bool ShowImage { get; set; } = false;
         [ObservableProperty] public partial bool ShowButton { get; set; } = true;
@@ -24,12 +23,45 @@ namespace Arcaea_B50_Tool.ViewModel
         [ObservableProperty] public partial string? Difficulty { get; set; }
         [ObservableProperty] public partial float? Level { get; set; }
         [ObservableProperty] public partial uint? Score { get; set; }
+        [ObservableProperty] public partial string HeaderText { get; set; } = "添加曲绘";
+        [ObservableProperty] public partial string SubmitText { get; set; } = "添加";
 
         public List<string> DifficultyList { get; } = ["Past", "Present", "Future", "Beyond", "Eternal", "Inscribed" ];
 
+        /// <summary>编辑模式的返回通知：修改保存成功后主窗口跳回查看信息页。</summary>
+        public event Action? EditFinished;
+
         private readonly AddInfoModel addInfo = new();
 
+        // 非 null 表示当前处于编辑模式，值是要修改的原记录
+        private SongData? _editingSong;
+
         private byte[] img = [];
+
+        /// <summary>添加模式。</summary>
+        public AddInfoViewModel()
+        {
+        }
+
+        /// <summary>编辑模式：把这首歌填进表单。</summary>
+        public AddInfoViewModel(SongData song)
+        {
+            _editingSong = song;
+            SongName = song.SongName;
+            Artist = song.Artist;
+            ChartDesigner = song.ChartDesigner;
+            Difficulty = song.Difficulty;
+            Level = song.Level;
+            Score = song.Score;
+
+            // 预览它自己的曲绘；没有就不显示（不拿默认图冒充）
+            ImagePreview = CoverImageStore.Load(song.SongName, fallbackToDefault: false);
+            ShowImage = ImagePreview != null;
+            ShowButton = ImagePreview == null;
+
+            HeaderText = "编辑曲目";
+            SubmitText = "保存修改";
+        }
 
         [RelayCommand]
         private void UploadImage()
@@ -38,7 +70,7 @@ namespace Arcaea_B50_Tool.ViewModel
             OpenFileDialog ofd = new()
             {
                 Title = "选择图片",
-                Filter = "图片文件|*.jpg;*.jpeg;*.png",
+                Filter = "图片文件|*.jpg",
                 Multiselect = false
             };
 
@@ -78,6 +110,10 @@ namespace Arcaea_B50_Tool.ViewModel
             Level = null;
             Difficulty = null;
             Score = null;
+
+            _editingSong = null;
+            HeaderText = "添加曲绘";
+            SubmitText = "添加";
 
             ShowButton = true;
             ShowImage = false;
@@ -125,6 +161,13 @@ namespace Arcaea_B50_Tool.ViewModel
                 return;
             }
 
+            if (img.Length == 0 && _editingSong == null)
+            {
+                string execPath = AppDomain.CurrentDomain.BaseDirectory;
+                string defaultimgPath = Path.Combine(execPath, "Image", "default.png");
+                img = File.ReadAllBytes(defaultimgPath);
+            }
+
             var songData = new SongData
             {
                 SongName = SongName,
@@ -133,18 +176,38 @@ namespace Arcaea_B50_Tool.ViewModel
                 Difficulty = Difficulty,
                 Level = Level,
                 Score = Score,
+                Created = _editingSong?.Created,
                 ImageData = img
             };
-            bool success = addInfo.AddInfo(songData);
-            if(success == true)
+
+            if (_editingSong == null)
             {
-                MessageBox.Show("添加成功！", "", MessageBoxButton.OK, MessageBoxImage.Information);
-                ClearForm();
+                bool success = addInfo.AddInfo(songData);
+                if(success == true)
+                {
+                    MessageBox.Show("添加成功！", "", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ClearForm();
+                }
+                else
+                {
+                    MessageBox.Show("添加失败，可能是曲名及难度有重复", "wu?", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
             }
             else
             {
-                MessageBox.Show("添加失败，可能是曲名及难度有重复", "wu?", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                bool success = addInfo.UpdateInfo(_editingSong, songData);
+                if (success)
+                {
+                    MessageBox.Show("修改成功！", "", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ClearForm();
+                    EditFinished?.Invoke();
+                }
+                else
+                {
+                    MessageBox.Show("修改失败，曲名及难度可能与现有记录重复", "wu?", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
             }
         }
     }
