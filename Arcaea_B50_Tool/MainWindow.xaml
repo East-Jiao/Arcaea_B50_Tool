@@ -47,7 +47,8 @@
 
         <!--左侧导航-->
         <StackPanel Grid.Column="0" Background="{DynamicResource NavBackground}">
-            <Image Source="/Images/NavBar.png" Height="60" Margin="10"/>
+            <!--用缩小版：原图 1774×887 / 2.3MB，这里只显示 60 高，整张解码纯属拖慢启动-->
+            <Image Source="/Images/NavBarSmall.png" Height="60" Margin="10"/>
             <RadioButton Content="查看信息" Style="{StaticResource RadioButtonStyle}" Height="40" Margin="0,2" GroupName="Nav" IsChecked="{Binding IsInfo}"/>
             <RadioButton Content="添加曲目" Style="{StaticResource RadioButtonStyle}" Height="40" Margin="0,2" GroupName="Nav" IsChecked="{Binding IsAddInfo}"/>
             <RadioButton Content="生成B50" Style="{StaticResource RadioButtonStyle}" Height="40" Margin="0,2" GroupName="Nav" IsChecked="{Binding IsGenb50}"/>

@@ -12,6 +12,140 @@
                 <ResourceDictionary Source="Theme/Light.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
+            <!--全局细圆角滚动条：颜色跟随主题，悬停变粉、拖动变主题粉-->
+            <Style TargetType="ScrollBar">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Grid Background="{TemplateBinding Background}">
+                                <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False">
+                                            <RepeatButton.Template>
+                                                <ControlTemplate TargetType="RepeatButton">
+                                                    <Border Background="Transparent"/>
+                                                </ControlTemplate>
+                                            </RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False">
+                                            <RepeatButton.Template>
+                                                <ControlTemplate TargetType="RepeatButton">
+                                                    <Border Background="Transparent"/>
+                                                </ControlTemplate>
+                                            </RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.IncreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb>
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border x:Name="ThumbBorder" Background="{DynamicResource ScrollBarThumb}"
+                                                            CornerRadius="4" Margin="2"/>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource ScrollBarThumbHover}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsDragging" Value="True">
+                                                            <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource AccentPink}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Orientation" Value="Horizontal">
+                                    <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="Orientation" Value="Vertical">
+                        <Setter Property="Width" Value="10"/>
+                        <Setter Property="MinWidth" Value="10"/>
+                    </Trigger>
+                    <Trigger Property="Orientation" Value="Horizontal">
+                        <Setter Property="Height" Value="10"/>
+                        <Setter Property="MinHeight" Value="10"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <!--卡片上的删除按钮靠它开关：海报导出把 ShowDelete 设成 false，按钮就消失-->
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+            <!--查看信息 / 生成B50 共用的卡片模板：
+                要求两个页面的卡片 VM 暴露同名属性（SongName/Difficulty/Level/ScoreText/PttText/DifficultyBrush/Image/ShowDelete），
+                且页面 VM 提供 EditSongCommand / DeleteSongCommand-->
+            <DataTemplate x:Key="SongCardTemplate">
+                <!--HorizontalContentAlignment 默认是 Center，会让 Border 按“内容期望宽度”居中——短名卡片就会比长名卡片窄；
+                    强制 Stretch 后 Border 永远撑满 UniformGrid 分给它的 1/5 格子，与内容长短无关-->
+                <Button Command="{Binding DataContext.EditSongCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        CommandParameter="{Binding}"
+                        Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Margin="6"
+                        HorizontalContentAlignment="Stretch">
+                    <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}"
+                            BorderThickness="1" CornerRadius="6" Height="88"
+                            HorizontalAlignment="Stretch">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="6"/>
+                                <ColumnDefinition Width="78"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="{Binding DifficultyBrush}" CornerRadius="5,0,0,5"/>
+                            <Image Grid.Column="1" Source="{Binding Image}" Stretch="UniformToFill"/>
+
+                            <!--文字区用 Grid 而不是 StackPanel：每个单元格宽度受卡片约束，长文本只会出省略号，不会把卡片撑变形-->
+                            <Grid Grid.Column="2" Margin="8,6">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Text="{Binding SongName}" FontSize="13" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                           Margin="0,0,20,0"/>
+                                <Grid Grid.Row="1" Margin="0,2,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Difficulty}" FontSize="11" Foreground="{Binding DifficultyBrush}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Level}" FontSize="11" Margin="6,0,0,0"
+                                               Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                                <TextBlock Grid.Row="2" Text="{Binding ScoreText}" FontSize="16" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Row="3" Text="{Binding PttText, StringFormat=ptt {0}}" FontSize="11"
+                                           Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"/>
+                            </Grid>
+
+                            <!--删除按钮：点击只删除这一条，不会触发卡片的编辑跳转-->
+                            <Button Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Width="18" Height="18" Content="✕" FontSize="10"
+                                    Foreground="{DynamicResource TextSecondary}" Background="Transparent"
+                                    BorderThickness="0" Cursor="Hand"
+                                    Visibility="{Binding ShowDelete, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding DataContext.DeleteSongCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"/>
+                        </Grid>
+                    </Border>
+                </Button>
+            </DataTemplate>
+
             <!--ViewModel → View 的映射：ContentControl 内容是 VM 时，按这里渲染出对应 View-->
             <DataTemplate DataType="{x:Type vm:AddInfoViewModel}">
                 <view:AddInfoView/>

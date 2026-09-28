@@ -50,7 +50,12 @@ namespace Arcaea_B50_Tool.ViewModel
 
         partial void OnIsGenb50Changed(bool value)
         {
-            if (value) CurrentView = new GenB50ViewModel();
+            if (value)
+            {
+                GenB50ViewModel viewModel = new();
+                viewModel.EditRequested += OpenEditorFor;
+                CurrentView = viewModel;
+            }
         }
 
         partial void OnIsChartb50Changed(bool value)

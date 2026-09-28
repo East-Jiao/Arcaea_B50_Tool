@@ -31,11 +31,13 @@ dotnet run
 Arcaea_B50_Tool/
 ├─ Model/                     # 数据与服务层
 │  ├─ SongData.cs             #   一首歌的成绩记录
-│  ├─ SongDataService.cs      #   读写 songs.json
+│  ├─ SongDataService.cs      #   songs.json 的读取 + 原子写回
+│  ├─ AddInfoModel.cs         #   记录增删改 + 曲绘落盘（格式识别、共享曲绘规则）
 │  ├─ B50Snapshot.cs          #   B50 快照的数据结构
 │  ├─ B50Service.cs           #   B50 计算 + 快照保存/读取（算法常量在这里）
+│  ├─ B50PosterExporter.cs    #   把快照排成海报长图（导出 PNG）
 │  ├─ DifficultyPalette.cs    #   难度 → 颜色映射
-│  ├─ CoverImageStore.cs      #   曲绘加载（缺失回退默认图）
+│  ├─ CoverImageStore.cs      #   曲绘加载（缩略图缓存，缺失回退默认图）
 │  └─ SettingsService.cs      #   设置读写 + 主题切换 + 开机自启
 ├─ ViewModel/
 │  ├─ MainViewModel.cs        #   侧边栏导航：哪个 RadioButton 亮 → CurrentView 换成对应 VM
@@ -56,10 +58,13 @@ Arcaea_B50_Tool/
 运行时会在 exe 同目录生成/使用：
 
 ```
-Data/songs.json        # 所有成绩
-Data/settings.json     # 设置（主题、自启）
-Image/Base/曲名.jpg    # 曲绘（缺失时用 Image/default.png）
-B50/yyyy-MM-ddB50.json # 每天生成的 B50 快照
+Data/songs.json         # 所有成绩
+Data/settings.json      # 设置（主题、自启）
+Image/Base/曲名.jpg     # 曲绘，按上传时那份原样存（扩展名按图片真实格式，可能是 png/webp…）
+Image/Thumbs/曲名.jpg   # 加载用的缩略图缓存（192 宽，删掉会自动重建）
+Image/default.png       # 没传曲绘时的兜底图，构建时自动复制过来
+B50/yyyy-MM-ddB50.json  # 每天生成的 B50 快照
+B50/yyyy-MM-ddB50.png   # 同一天快照排成海报长图（2 倍分辨率）
 ```
 
 ---
@@ -119,24 +124,35 @@ WPF 渲染 `ContentControl` 内容时的规则是：拿内容的**实际类型**
 
 ## 3. B50 算法
 
-全部集中在 `Model/B50Service.cs`，三个常量集中放在类的开头，想改规则只动那里：
+全部集中在 `Model/B50Service.cs`，常量集中在类的开头，想改规则只动那里：
 
 ```
-单曲 ptt = 分数 / 10,000,000 × 难度定数 + 0.2
-总  ptt = (B1~B10 的平均 ptt + B11~B50 的平均 ptt) / 2 + 0.2
+单曲 ptt（通关奖励一律 +0.2）：
+  分数 ≥ 10,000,000：             定数 + 2 + 0.2
+  9,800,000 ≤ 分数 < 10,000,000：定数 + 1 + (分数 − 9,800,000) / 200,000 + 0.2
+  分数 < 9,800,000：              max(0, 定数 + (分数 − 9,500,000) / 300,000 + 0.2)
+
+总  ptt = (Best50 总和 + Best10 总和) / 60
 ```
 
-- 计算流程：读全部成绩 → 每首算单曲 ptt → 按 ptt 从高到低排序 → 取前 50 → 分"B1~B10"和"B11~B50"两组求平均 → 代入公式。
-- 成绩不足 10 首时：只有第一组，总 ptt = 第一组平均 + 0.2。
-- "B50" 的经典定义就是"前 10 首的平均"和"第 11~50 首的平均"再取平均，代码里加了描述中的 `+0.2` 总加成；若想去掉，把 `B50Service.TotalBonus` 改成 `0` 即可。
-- 定数直接使用录入的 `Level` 字段（如 12.0），不做真实性校验。
+- 计算流程：读全部成绩 → 每首算单曲 ptt → 按 ptt 从高到低排序 → 取前 50 → 代入总公式。Best10 里的每首歌被数了两次，相当于"前 10 首有两倍权重"。
+- 分数超过一千万（比如带物量奖励的 10,010,000）按一千万封顶参与计算，就是一个 `Math.Min`。
+- 通关奖励：真实游戏里取决于通关状态（没通关没有奖励），本工具没有这个字段，一律按 +0.2 计算，相当于默认全部通关。以后想区分，给 `SongData` 加个通关字段、在 `SinglePtt` 里分个支就行。
+- 成绩不足 10 首时公式照常套用（Best10 就是现有的全部成绩）；因为除数固定是 60，曲目很少时总 ptt 会明显偏低，凑满 50 首才正常。
+- 定数使用录入的 `Level` 字段，不做真实性校验。
 
 ## 4. 快照（生成B50）
 
 点"生成并保存 B50"时：
 
 1. `ComputeCurrent()` 算出当前 B50；
-2. `Save()` 序列化成 JSON，写入 `B50/yyyy-MM-ddB50.json`（例如 `2026-09-13B50.json`）。**同一天重复生成会覆盖旧文件**，即一天一份快照。
+2. `Save()` 序列化成 JSON，写入 `B50/yyyy-MM-ddB50.json`（例如 `2026-09-13B50.json`）。**同一天重复生成会覆盖旧文件**，即一天一份快照；
+3. 保存完成事件 `SnapshotSaved` 带上快照抛给视图，视图用 `B50PosterExporter.Save` 排一张**海报长图**导出成同名 PNG：顶部统计 + 卡片墙 + 落款，铺一层淡蓝白粉渐变底，按 2 倍分辨率渲染（`RenderTargetBitmap`：建位图、`Render(visual)`、PNG 编码器落盘）。海报是 **离屏排版**的——根节点自带不透明背景和渐变，不依赖当前窗口，也不受深浅色主题影响。
+4. 弹窗列出 JSON 和 PNG 路径，选"是"用 `Process.Start`（`UseShellExecute = true`）在资源管理器里打开 B50 文件夹。顶部还有常驻的"打开B50文件夹"按钮，走同一个 `B50Service.OpenFolder()`。
+
+> 导出前 VM 会先 `await` 卡片墙所有曲绘的加载任务（`B50EntryViewModel.ImageTask`），把缓存捂热再同步排版；否则海报会带着一片空白卡片出门——图片是异步解码的，排版是同步的，不等就来不及。
+>
+> 视图逻辑为什么写在 code-behind：导出图片需要引用视觉元素 / 需要弹窗，MVVM 里 ViewModel 不该碰 UI 对象，所以 VM 只抛"保存完成"事件，视图订阅后干活。这也是"事件跨层传话"的第二次应用。
 
 JSON 结构（`Model/B50Snapshot.cs`）：
 
@@ -164,12 +180,17 @@ JSON 结构（`Model/B50Snapshot.cs`）：
 用了 [LiveCharts2](https://github.com/beto-rodriguez/LiveCharts2)（NuGet 包 `LiveChartsCore.SkiaSharpView.WPF`）。它的思路和 WPF 原生 MVVM 一致：图表控件暴露 `Series`、`XAxes`、`YAxes` 三个可绑定属性，ViewModel 里直接给数据：
 
 ```csharp
-Series = [ new LineSeries<double> { Values = ..., Stroke = 粉色画刷, GeometrySize = 10 } ];
+Series = [ new LineSeries<double> { Values = ..., Stroke = 粉色画刷, Fill = null, GeometrySize = 10 } ];
 XAxes  = [ new Axis { Labels = 日期字符串数组, LabelsRotation = 30 } ];
 YAxes  = [ new Axis { Name = "B50" } ];
 ```
 
 `ChartB50ViewModel` 构造时读 `B50Service.LoadAll()`（按日期升序），X 轴是日期（显示 `MM-dd`），Y 轴是每天快照的 `TotalPtt`。没有快照时用 `DataTrigger` 显示一句提示而不是空图。
+
+> **三个让"折线图"变回"折线图"的坑**（踩过，都写进注释了）：
+> 1. `Fill = null` 必须显式写：`LineSeries` 默认会在折线下方铺一层半透明色块，看起来就是个面积图；
+> 2. 折线上的圆点（`GeometryFill`）**不能和 `Stroke` 共用一个 `SolidColorPaint` 实例**——LiveCharts 画几何点时会改写这个画笔的内部状态，共用会让折线下面被填成一大片实心色。各建一份就没事；
+> 3. `LineSmoothness = 0`：默认的平滑曲线是带切线的三次贝塞尔，在斜率变化处会**过冲**——实测 13.122 → 13.129 那段，曲线最高点比 13.129 还高约 0.0037 ptt，图上凭空冒出一个你没打出来过的成绩。成绩趋势图必须用直线段（曲率调小只是概率上少过冲，不能保证）。
 
 ## 6. 主题系统（淡蓝白粉 / 深色切换）
 
@@ -199,9 +220,22 @@ YAxes  = [ new Axis { Name = "B50" } ];
 
   取消勾选即删除该键，不会留下残留。因为写在 HKCU，只对当前用户生效，也不需要管理员权限。注意：**Debug 目录变了（路径变了）旧的注册表值就失效了**，需要重新勾一次。
 
-## 8. 曲绘加载
+## 8. 曲绘加载与性能
 
-`Model/CoverImageStore.cs` 是唯一的曲绘入口：先找 `Image/Base/曲名.jpg`，找不到回退 `Image/default.png`，再没有就返回 null（卡片显示空白而不是崩溃）。读取后 `Freeze()` 冻结位图——冻结后的对象不可修改但**可以跨线程访问**，也让 WPF 不必为每张图维护变更通知。
+`Model/CoverImageStore.cs` 是唯一的曲绘入口：按「曲名 + 支持的扩展名」（`Extensions`）找图，找不到回退 `Image/default.png`，再没有就返回 null（卡片显示空白而不是崩溃）。曲绘一多最容易出的两个问题是**启动慢**和**图片要等一会儿才出来**，这里的对策是：
+
+- **缩略图缓存（存原图、加载时压缩）**：原图动辄 2048×2048、几 MB，实测解码一张要 30ms 上下（给 `DecodePixelWidth` 也救不了多少，JPEG 得先整张读进来），一百张就是好几秒。所以首次加载会把原图降采样成 192 宽的缩略图写进 `Image/Thumbs/`，之后只读这个几十 KB 的小图（1～3ms）。`Image/Base/` 里永远是用户上传的原文件，一个字节都不改。
+- **异步 + 不占用线程等锁**：`LoadAsync` 全程 `async`，等信号量用 `WaitAsync` 而不是 `Wait`。这条是被实测逼出来的：卡片墙一次发起上百个加载，用同步 `Wait` 会把线程池线程全堵在信号量上（线程池补线程很慢），同一批 40 张图要 **9 秒**，换成异步等待只要 **0.3 秒**。
+- **去重 + 限流**：内存按「路径 + 修改时间 + 目标宽度」缓存解码结果（`ConcurrentDictionary`），同一张图——比如几十首没传曲绘的歌共用兜底图——只解一次；`SemaphoreSlim` 把同时解码数限在 4，免得几百张卡片一起抢磁盘。重新上传曲绘后调 `Invalidate(曲名)` 清掉缓存和缩略图，否则界面还会显示旧图。
+- **降采样尺寸**：卡片上曲绘只显示 78 逻辑像素宽，`ThumbnailWidth = 192` 有 2 倍余量，海报导出按 2 倍渲染也够；表单预览另走 `LoadPreviewAsync`（`PreviewWidth = 600`），拿 192 的缩略图撑到 300 会糊。
+
+解码完调用 `Freeze()` 冻结位图：冻结后的对象不可修改但**可以跨线程访问**（线程池解码、UI 线程使用正是靠它）。注意卡片 ViewModel 因此放弃了主构造函数、改用显式构造函数，以便在构造时发起异步加载。
+
+海报导出要同步拿图，走 `LoadNow`：内部直接等异步版的结果（`GetAwaiter().GetResult()`），续体都带 `ConfigureAwait(false)` 所以跑在线程池上，不会和 UI 线程互等。
+
+> 实测（98 张真实曲绘）：冷启动生成全部缩略图 **1.8 秒**；之后每次启动只读缩略图，一张 1～3ms。缩略图尺寸改了要删掉 `Image/Thumbs/` 让它重建。
+
+滚动条也做了主题化：`App.xaml` 里有一个无 key 的隐式 `ScrollBar` 样式（横向纵向都适配），细圆角、颜色取自主题的 `ScrollBarThumb`/`ScrollBarThumbHover`，悬停变粉、拖动变主题粉。
 
 分数显示 `09'984'058` 的格式是先把分数补成 8 位（`D8`），再按 2-3-3 插入撇号，逻辑在两个卡片 ViewModel 的 `ScoreText`。
 
@@ -217,7 +251,11 @@ YAxes  = [ new Axis { Name = "B50" } ];
 
 有个小机关：`OnIsAddInfoChanged` 的默认逻辑是"切到添加曲目页就建一个空表单"，而编辑跳转也要把 `IsAddInfo` 置 true，会撞车。所以用 `_skipNextAddInfoReset` 标志跳过一次默认行为，再手动把编辑版 VM 放进 `CurrentView`。修改保存成功后 `AddInfoViewModel` 触发 `EditFinished` 事件，主窗口把它接回查看信息页，整个循环闭合。
 
-删除走 `AddInfoModel.DeleteInfo`：从 `songs.json` 里按「曲名+难度」移除记录；**只有当没有别的同名歌曲还在用这张曲绘时**才删除 `Image/Base/曲名.jpg` 文件。编辑保存走 `UpdateInfo`：新曲名+难度不能和其它记录撞车；只改名不换图会把曲绘文件跟着重命名，换了图则写新删旧；录入时间 `Created` 保持不变。
+删除走 `AddInfoModel.DeleteInfo`：从 `songs.json` 里按「曲名+难度」移除记录；**只有当没有别的同名歌曲还在用这张曲绘时**才删掉曲绘文件（按 `Extensions` 遍历，扩展名可能是 jpg 也可能是 png/webp）。编辑保存走 `UpdateInfo`：新曲名+难度不能和其它记录撞车；只改名不换图会把曲绘跟着改名（旧曲名还有别的难度在用就**复制**一份，别把人家图搬走），换了图则写新删旧（顺手清掉别的扩展名的旧文件，否则加载时可能挑到旧的）；录入时间 `Created` 保持不变。两种写入都走 `SongDataService.SaveAll` 原子替换，失败时把原因放进 `LastError` 让界面照实显示——不要用"可能是曲名重复"这种含糊提示盖住真正的错因。
+
+「生成B50」页的卡片和「查看信息」页共用同一张卡片：模板被提取成 `App.xaml` 里带 `x:Key="SongCardTemplate"` 的资源，两个页面的 `ItemsControl.ItemTemplate` 都引用它。共用的前提是两边的卡片 ViewModel 暴露**同名属性**（`SongName`/`Difficulty`/`Level`/`ScoreText`/`PttText`/`DifficultyBrush`/`Image`/`ShowDelete`），页面 ViewModel 也都提供 `EditSongCommand`/`DeleteSongCommand` 和 `EditRequested` 事件——B50 页的快照里只存了「曲名+难度」，点击时用它去 `songs.json` 找回原记录再交给主窗口编辑。`ShowDelete` 是给海报导出用的：同一张模板排海报时把删除按钮藏掉。
+
+两处布局细节保证卡片**严格等宽等高、不被内容撑变形**：一是 `Button` 默认 `HorizontalContentAlignment="Center"`，会把内容按"期望宽度"居中——短曲名的卡内容窄就显得窄，必须改成 `"Stretch"` 让 Border 永远撑满格子；二是文字区必须用**带宽度约束的容器**（`Grid` 的 `*` 列 + `TextTrimming`），不能裸用横向 `StackPanel`——`StackPanel` 会按子元素的完整文本宽度测量，长曲名会把卡片撑得比格子更宽。查看信息页顶部的搜索框绑定 `SearchText`（`UpdateSourceTrigger=PropertyChanged` 边打字边过滤），正则写错时退回普通“包含”匹配。
 
 ## 常见修改点
 
@@ -228,4 +266,7 @@ YAxes  = [ new Axis { Name = "B50" } ];
 | B50 公式 | `Model/B50Service.cs` 顶部三个常量与 `ComputeCurrent()` |
 | 快照文件名规则 | `B50Service.Save()` |
 | 卡片尺寸/每行列数 | 对应 View 的 `Height="80"`、`UniformGrid Columns="5"` |
-| 图表样式 | `ViewModel/ChartB50ViewModel.cs` 的颜色与 Axis 设置 |
+| 图表样式 | `ViewModel/ChartB50ViewModel.cs` 的颜色与 Axis 设置（`Fill = null` 别去掉） |
+| 缩略图尺寸 | `CoverImageStore.ThumbnailWidth`，改完删掉 `Image/Thumbs/` |
+| 支持的曲绘格式 | `CoverImageStore.Extensions` 和 `AddInfoModel.DetectExtension` **两处一起改** |
+| 海报排版 | `Model/B50PosterExporter.cs` |

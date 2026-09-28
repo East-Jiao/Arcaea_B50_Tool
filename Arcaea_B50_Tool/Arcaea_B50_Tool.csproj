@@ -18,6 +18,13 @@
   <ItemGroup>
     <None Remove="Images\icon.ico" />
     <None Remove="Images\NavBar.png" />
+    <None Remove="Images\NavBarSmall.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--曲绘缺失时的兜底图：要放在 exe 同目录的 Image/default.png，运行时按这个路径找。
+        Link 指定它在输出目录里的位置；没有它，没传曲绘的卡片会一直空着。-->
+    <None Update="Images\default.png" Link="Image\default.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,6 +38,10 @@
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
     <Resource Include="Images\NavBar.png">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </Resource>
+    <!--导航栏用的缩小版（原图 1774×887、2.3MB，只为显示 60 高，每次启动白等几十毫秒）-->
+    <Resource Include="Images\NavBarSmall.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
   </ItemGroup>

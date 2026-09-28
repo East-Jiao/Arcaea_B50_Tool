@@ -25,6 +25,10 @@ namespace Arcaea_B50_Tool.ViewModel
 
             HasData = true;
             var linePaint = new SolidColorPaint(LineColor, 3);
+
+            // 折线上的圆点必须单独一份画笔：LiveCharts 画几何点时会改动传进去的 Paint 内部状态，
+            // 和 Stroke 共用同一个实例，折线下方就会被填成一大片实心色——趋势图直接变成"面积图"。
+            var markerPaint = new SolidColorPaint(LineColor);
             var axisPaint = new SolidColorPaint(TextColor);
 
             Series =
@@ -34,9 +38,13 @@ namespace Arcaea_B50_Tool.ViewModel
                     Name = "B50",
                     Values = snapshots.Select(s => s.TotalPtt).ToArray(),
                     Stroke = linePaint,
-                    Fill = null,
+                    Fill = null,       // 只要折线，不要折线下方的填充
+                    // 必须用直线段：LiveCharts 默认的平滑曲线是带切线的三次贝塞尔，
+                    // 在斜率变化处会"过冲"——实测 13.122 → 13.129 这段，曲线最高点比 13.129
+                    // 还高出约 0.0037 ptt，图上会冒出一个你从没打出来过的成绩。趋势图不允许这样。
+                    LineSmoothness = 0,
                     GeometrySize = 10,
-                    GeometryFill = linePaint,
+                    GeometryFill = markerPaint,
                     GeometryStroke = new SolidColorPaint(SKColors.White, 2),
                 },
             ];

@@ -22,4 +22,7 @@
     <SolidColorBrush x:Key="AccentPink" Color="#F291B5"/>
     <SolidColorBrush x:Key="AccentPinkSoft" Color="#FFE8F2"/>
 
+    <SolidColorBrush x:Key="ScrollBarThumb" Color="#C3D4E6"/>
+    <SolidColorBrush x:Key="ScrollBarThumbHover" Color="#F291B5"/>
+
 </ResourceDictionary>
