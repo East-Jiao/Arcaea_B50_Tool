@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Arcaea_B50_Tool\Arcaea_B50_Tool.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CoverImageStore 的默认图兜底测试要用：拷一份到测试输出目录的 Image/default.png，
+         和主程序运行时的布局保持一致（AppDomain.BaseDirectory = 测试输出目录） -->
+    <None Include="..\Arcaea_B50_Tool\Images\default.png" Link="Image\default.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

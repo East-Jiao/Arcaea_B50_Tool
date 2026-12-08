@@ -365,3 +365,6 @@ FodyWeavers.xsd
 # 运行时生成的数据与快照（平时在 bin 下已被忽略，这里防止挪到仓库其它位置）
 Data/
 B50/
+
+# 安装包产物（installer\build-installer.ps1 生成，不入库）
+installer/output/

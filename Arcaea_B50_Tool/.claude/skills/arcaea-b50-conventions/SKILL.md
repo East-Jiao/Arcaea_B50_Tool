@@ -99,18 +99,29 @@ WPF (.NET 10, `net10.0-windows`) + MVVM (CommunityToolkit.Mvvm 8.4.2) 的 Arcaea
 ```bash
 cd Arcaea_B50_Tool
 dotnet build            # 改完至少编过
+dotnet test Arcaea_B50_Tool.Tests   # 有测试工程，改动 Model/ViewModel 逻辑后先跑它
 dotnet run              # 或直接跑 bin/Debug/net10.0-windows/Arcaea_B50_Tool.exe
 ```
 
-### 涉及曲绘/数据逻辑时用离屏验证，不要靠点界面
+### 测试工程（Arcaea_B50_Tool.Tests）
 
-这类改动（格式识别、缩略图、增删改）用临时 WPF 控制台工程直接 `<Compile Include>` 真实源码来跑断言最快，无需启动界面：
+xUnit 测试，覆盖：难度配色（DifficultyPalette）、B50 算法边界（SinglePtt/ComputeCurrent）、
+songs.json 原子写与损坏保护（SongDataService/AddInfoModel）、曲绘加载/缩略图/Invalidate（CoverImageStore）、
+主窗口导航状态机（MainViewModel，死循环回归防线）。
+
+- 被测代码按 `AppDomain.BaseDirectory` 找数据目录，测试里那就是**测试输出目录**；`default.png` 已由 csproj 拷进去。
+- 文件型测试共用输出目录下的 `Data/ Image/ B50/`，程序集级禁用了并行（见测试工程 AssemblyInfo.cs），且每个测试**必须自己清理**创建的文件（GUID 唯一命名 + finally 删除）。
+- `UseWPF=true` 的测试工程隐式 using 里**没有 System.IO**，用到 File/Path/Directory 的文件要自己 `using System.IO;`。
+- 无头测试里没有 `Application.Current`：涉及 `SettingsService.ApplyTheme` 的路径（SettingsViewModel 构造时读到 IsDarkTheme=true 会触发）不能直接测。
+
+### 测试覆盖不到的改动，用离屏验证，不要靠点界面
+
+新增临时 WPF 控制台工程直接 `<Compile Include>` 真实源码来跑断言：
 
 - 建一个临时 `.csproj`：`<UseWPF>true</UseWPF>` + `<EnableDefaultCompileItems>false</EnableDefaultCompileItems>`，把 `Model/*.cs` 用 `<Compile Include>` 链进来。
 - **路径坑**：`AppContext.BaseDirectory` 是**该工程的输出目录**，不是项目目录，所以要把样例 `Data/`、`Image/Base/`、`Image/default.png` 拷进输出目录。
 - **测试数据坑**：临时文件名带固定前缀，跑前清掉（否则上一轮的残留文件会污染断言）；只有"冷启动"轮清 `Image/Thumbs/`，"热启动"轮必须保留。
-- 断言要覆盖的边界：PNG 内容存成 `.jpg`、不支持格式要**失败**而不是假装成功、改名时同名兄弟记录不丢图、损坏的 `songs.json` 不抛异常。
-- 验证完把临时工程删掉，不要留在仓库里。
+- 验证完把临时工程删掉，不要留在仓库里；能沉淀成断言的顺手补进测试工程。
 
 ## 常见坑速查
 

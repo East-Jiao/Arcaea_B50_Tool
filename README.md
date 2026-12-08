@@ -25,6 +25,26 @@ dotnet run
 
 依赖：.NET 10 SDK（WPF）、CommunityToolkit.Mvvm、Newtonsoft.Json、LiveChartsCore.SkiaSharpView.WPF。
 
+### 测试
+
+```bash
+dotnet test Arcaea_B50_Tool.Tests
+```
+
+覆盖难度配色、B50 算法边界、songs.json 原子写与损坏保护、曲绘加载/缩略图/缓存失效、
+主窗口导航状态机（死循环回归防线）。文件型测试都写在测试输出目录下并自行清理，不会碰真实数据。
+
+### 构建安装包（Release）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1
+# 产物：installer\output\Arcaea_B50_Tool_Setup_1.0.0.exe
+```
+
+脚本做两件事：`dotnet publish`（自包含 win-x64，目标机器无需装 .NET 运行时）→ Inno Setup 6 打包。
+安装包按用户安装到 `%LocalAppData%\Programs\Arcaea_B50_Tool`（不需要管理员权限；本工具把数据写在
+exe 旁边，装进 Program Files 反而会让非管理员用户存不了数据）。只带程序本体，不带任何用户数据。
+
 ## 目录结构
 
 ```
@@ -53,6 +73,9 @@ Arcaea_B50_Tool/
 │  ├─ Light.xaml              # 浅色主题的全部颜色（淡蓝白粉）
 │  └─ Dark.xaml               # 深色主题的全部颜色
 └─ App.xaml                   # 全局资源：主题字典 + VM→View 的 DataTemplate 映射
+
+Arcaea_B50_Tool.Tests/        # xUnit 测试（配色/算法/数据读写/导航状态机）
+installer/                    # Inno Setup 安装包脚本 + 一键构建
 ```
 
 运行时会在 exe 同目录生成/使用：
@@ -205,7 +228,7 @@ YAxes  = [ new Axis { Name = "B50" } ];
 
   全应用引用这些 key 的控件瞬间换装，不需要重启。
 - 启动时套用上次的选择：`App.xaml.cs` 的 `OnStartup` 在主窗口创建**之前**读 `Data/settings.json` 并 ApplyTheme，避免闪一下错误配色。
-- 难度色（PST绿/PRS蓝/FTR紫/BYD红，以及自定义难度的 Eternal 金、Inscribed 青）不属于主题，单独放在 `Model/DifficultyPalette.cs`，两处卡片共用。
+- 难度色（PST 浅蓝 / PRS 浅绿 / FTR 紫 / BYD 红，以及自定义难度的 Eternal 淡白紫、Inscribed 深蓝）不属于主题，单独放在 `Model/DifficultyPalette.cs`，两处卡片共用。画刷是静态缓存 + Frozen 的：卡片 VM 的属性 getter 每次都调 `For()`，现场 new 画刷会让卡片墙刷新时造一堆垃圾对象。
 
 ## 7. 设置与开机自启
 

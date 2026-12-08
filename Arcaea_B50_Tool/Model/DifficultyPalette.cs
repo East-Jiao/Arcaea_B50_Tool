@@ -1,24 +1,44 @@
+using System;
+using System.Collections.Generic;
 using System.Windows.Media;
 
 namespace Arcaea_B50_Tool.Model
 {
     /// <summary>
-    /// 难度 → 颜色的映射
+    /// 难度 → 颜色的映射。
+    ///
+    /// 画刷在这里一次性建好、冻结、缓存：卡片的 DifficultyBrush 是属性 getter，
+    /// 每次读都会调 For()——现场 new SolidColorBrush 会让卡片墙每帧刷新都造一批垃圾对象。
+    /// Frozen 之后还能跨线程共享（海报导出在线程池上排版同一批画刷）。
     /// </summary>
     public static class DifficultyPalette
     {
-        public static SolidColorBrush For(string? difficulty)
-        {
-            Color color = difficulty switch
+        private static readonly Dictionary<string, SolidColorBrush> Brushes =
+            new(StringComparer.OrdinalIgnoreCase)
             {
-                "Past" or "PST"      => Color.FromRgb(0xB1, 0xE1, 0x44), // Past 绿
-                "Present" or "PRS"   => Color.FromRgb(0x4F, 0x9F, 0xD8), // Present 蓝
-                "Future" or "FTR"    => Color.FromRgb(0xB9, 0x4D, 0xB0), // Future 紫
-                "Beyond" or "BYD"    => Color.FromRgb(0xE8, 0x37, 0x3C), // Beyond 红
-                "Eternal" or "ETR"   => Color.FromRgb(0xE0, 0xB8, 0x4D), // Eternal 金
-                "Inscribed" or "INS" => Color.FromRgb(0x3C, 0xC8, 0xA0), // Inscribed 青
-                _                    => Colors.Gray,
+                ["Past"]      = Frozen(Color.FromRgb(0x87, 0xCE, 0xEB)), // Past 浅蓝
+                ["PST"]       = Frozen(Color.FromRgb(0x87, 0xCE, 0xEB)),
+                ["Present"]   = Frozen(Color.FromRgb(0x90, 0xEE, 0x90)), // Present 浅绿
+                ["PRS"]       = Frozen(Color.FromRgb(0x90, 0xEE, 0x90)),
+                ["Future"]    = Frozen(Color.FromRgb(0xB9, 0x4D, 0xB0)), // Future 紫（不变）
+                ["FTR"]       = Frozen(Color.FromRgb(0xB9, 0x4D, 0xB0)),
+                ["Beyond"]    = Frozen(Color.FromRgb(0xE8, 0x37, 0x3C)), // Beyond 红（不变）
+                ["BYD"]       = Frozen(Color.FromRgb(0xE8, 0x37, 0x3C)),
+                ["Eternal"]   = Frozen(Color.FromRgb(0xD9, 0xC9, 0xF0)), // Eternal 淡白紫
+                ["ETR"]       = Frozen(Color.FromRgb(0xD9, 0xC9, 0xF0)),
+                ["Inscribed"] = Frozen(Color.FromRgb(0x1F, 0x4F, 0xA8)), // Inscribed 深蓝
+                ["INS"]       = Frozen(Color.FromRgb(0x1F, 0x4F, 0xA8)),
             };
+
+        private static readonly SolidColorBrush Fallback = Frozen(Colors.Gray);
+
+        public static SolidColorBrush For(string? difficulty)
+            => difficulty is not null && Brushes.TryGetValue(difficulty, out var brush)
+                ? brush
+                : Fallback;
+
+        private static SolidColorBrush Frozen(Color color)
+        {
             var brush = new SolidColorBrush(color);
             brush.Freeze();
             return brush;
