@@ -16,10 +16,13 @@ internal static class TestData
     public static string BaseDir => AppDomain.CurrentDomain.BaseDirectory;
     public static string DataDir => Path.Combine(BaseDir, "Data");
     public static string SongsJson => Path.Combine(DataDir, "songs.json");
+    public static string MedalsJson => Path.Combine(DataDir, "medals.json");
     public static string ImageBaseDir => Path.Combine(BaseDir, "Image", "Base");
+    public static string MedalsImageDir => Path.Combine(BaseDir, "Image", "Medals");
     public static string ThumbsDir => Path.Combine(BaseDir, "Image", "Thumbs");
     public static string DefaultImage => Path.Combine(BaseDir, "Image", "default.png");
     public static string B50Dir => Path.Combine(BaseDir, "B50");
+    public static string SnapshotsJson => Path.Combine(B50Dir, "snapshots.json");
 
     /// <summary>带 GUID 后缀的唯一曲名：测试之间、测试轮次之间不撞车。</summary>
     public static string UniqueName(string prefix) => $"{prefix}_{Guid.NewGuid():N}";

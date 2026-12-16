@@ -1,0 +1,78 @@
+<UserControl x:Class="Arcaea_B50_Tool.View.MedalsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:local="clr-namespace:Arcaea_B50_Tool.View"
+             xmlns:vm="clr-namespace:Arcaea_B50_Tool.ViewModel"
+             d:DataContext="{d:DesignInstance vm:MedalsViewModel, IsDesignTimeCreatable=True}"
+             mc:Ignorable="d"
+             d:DesignHeight="450" d:DesignWidth="800">
+
+    <UserControl.Resources>
+        <!--牌子卡片：整张卡就是一张图片，点卡片进详情-->
+        <DataTemplate x:Key="MedalCardTemplate">
+            <Button Command="{Binding DataContext.OpenMedalCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                    CommandParameter="{Binding}"
+                    Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Margin="6"
+                    HorizontalContentAlignment="Stretch">
+                <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}"
+                        BorderThickness="1" CornerRadius="8" Height="240" HorizontalAlignment="Stretch"
+                        ClipToBounds="True">
+                    <Image Source="{Binding Image}" Stretch="Uniform"/>
+                </Border>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!--顶部栏：标题 + 添加牌子-->
+        <Border Grid.Row="0" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}"
+                BorderThickness="1" CornerRadius="10" Padding="16,10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="牌子" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <Button Grid.Column="1" Content="添加牌子" FontSize="14" FontWeight="Bold" Foreground="White"
+                        Background="{DynamicResource AccentPink}" BorderThickness="0" Cursor="Hand" Padding="18,9"
+                        Command="{Binding AddMedalCommand}"/>
+            </Grid>
+        </Border>
+
+        <!--卡片墙：一行两个-->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Medals}" VerticalAlignment="Top"
+                          ItemTemplate="{StaticResource MedalCardTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!--空状态-->
+        <TextBlock Grid.Row="1" Text="还没有牌子，点击右上角「添加牌子」创建一个吧" FontSize="14"
+                   Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Medals.Count}" Value="0">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+    </Grid>
+</UserControl>

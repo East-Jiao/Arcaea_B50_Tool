@@ -159,6 +159,18 @@
             <DataTemplate DataType="{x:Type vm:ChartB50ViewModel}">
                 <view:ChartB50View/>
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:MedalsViewModel}">
+                <view:MedalsView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:AddMedalViewModel}">
+                <view:AddMedalView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:MedalSongPickerViewModel}">
+                <view:MedalSongPickerView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:MedalDetailViewModel}">
+                <view:MedalDetailView/>
+            </DataTemplate>
             <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
                 <view:SettingsView/>
             </DataTemplate>

@@ -1,0 +1,102 @@
+<UserControl x:Class="Arcaea_B50_Tool.View.AddMedalView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:local="clr-namespace:Arcaea_B50_Tool.View"
+             xmlns:vm="clr-namespace:Arcaea_B50_Tool.ViewModel"
+             d:DataContext="{d:DesignInstance vm:AddMedalViewModel, IsDesignTimeCreatable=True}"
+             mc:Ignorable="d"
+             d:DesignHeight="450" d:DesignWidth="800">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="ButtonConv"/>
+        <BooleanToVisibilityConverter x:Key="ImageConv"/>
+    </UserControl.Resources>
+
+    <!--竖排：第一栏添加图片，下方是需求歌曲列表。内容限宽居中，宽屏上不散架-->
+    <Grid MaxWidth="760" HorizontalAlignment="Center">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="{Binding HeaderText}" Grid.Row="0" FontSize="28" Foreground="{DynamicResource TextSecondary}"
+                   HorizontalAlignment="Center" Margin="0,6,0,10"/>
+
+        <!--第一栏：添加图片。点一下选图，选好显示预览，再点可换图-->
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center">
+            <Button Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="2"
+                    Height="260" Width="260" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Cursor="Hand"
+                    Command="{Binding UploadImageCommand}"
+                    Visibility="{Binding ShowButton,Converter={StaticResource ButtonConv},FallbackValue=Visible}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="   +" FontSize="48" Foreground="{DynamicResource AccentPink}"/>
+                    <TextBlock Text="点击上传图片" FontSize="20" Margin="0,5,0,0" Foreground="{DynamicResource TextSecondary}"/>
+                </StackPanel>
+            </Button>
+            <Image Source="{Binding ImagePreview}" Height="260" Width="260" Stretch="UniformToFill"
+                   Visibility="{Binding ShowImage,Converter={StaticResource ImageConv},FallbackValue=Collapsed}">
+                <Image.InputBindings>
+                    <MouseBinding Command="{Binding UploadImageCommand}" MouseAction="LeftClick"/>
+                </Image.InputBindings>
+            </Image>
+        </StackPanel>
+
+        <!--添加歌曲：打开选歌页勾选需求曲目-->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,8">
+            <Button Content="添加歌曲" FontSize="16" FontWeight="Bold" Foreground="White"
+                    Background="{DynamicResource AccentPink}" BorderThickness="0" Cursor="Hand" Padding="16,8"
+                    Command="{Binding PickSongsCommand}"/>
+            <TextBlock Text="{Binding SongCountText}" FontSize="14" VerticalAlignment="Center" Margin="12,0,0,0"
+                       Foreground="{DynamicResource TextSecondary}"/>
+        </StackPanel>
+
+        <!--下方：需求歌曲列表，只展示曲名 + 难度 + 目标分数；取消勾选即移除-->
+        <Border Grid.Row="3" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}"
+                BorderThickness="1" CornerRadius="8" Padding="10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Rows}" VerticalAlignment="Top">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="130"/>
+                                </Grid.ColumnDefinitions>
+
+                                <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SongName}" FontSize="15" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                               MaxWidth="320"/>
+                                    <TextBlock Text="{Binding Difficulty}" FontSize="13" Margin="8,0,0,0"
+                                               Foreground="{Binding DifficultyBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Column="2" Text="目标分数：" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondary}" Margin="8,0,6,0"/>
+                                <TextBox Grid.Column="3" FontSize="14" VerticalAlignment="Center"
+                                         Foreground="{DynamicResource TextPrimary}"
+                                         Background="{DynamicResource InputBackground}"
+                                         BorderBrush="{DynamicResource InputBorder}"
+                                         Text="{Binding TargetScoreText, UpdateSourceTrigger=PropertyChanged}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <Button Grid.Row="4" Content="{Binding SubmitText}" FontSize="20" Height="40" Width="140"
+                Foreground="White" FontWeight="Bold" Background="{DynamicResource AccentPink}" BorderThickness="0"
+                Cursor="Hand" HorizontalAlignment="Center" Margin="0,12,0,0"
+                Command="{Binding SubmitFormCommand}"/>
+    </Grid>
+</UserControl>

@@ -1,5 +1,6 @@
 using System.IO;
 using Arcaea_B50_Tool.Model;
+using Newtonsoft.Json;
 using Xunit;
 
 namespace Arcaea_B50_Tool.Tests;
@@ -10,10 +11,18 @@ namespace Arcaea_B50_Tool.Tests;
 ///   980 万 ≤ 分数 &lt; 1000 万：定数 + 1 + (分数 − 980 万) / 20 万 + 0.2
 ///   分数 &lt; 980 万：max(0, 定数 + (分数 − 950 万) / 30 万 + 0.2)
 /// 总 ptt = (Best50 总和 + Best10 总和) / 60。
+/// 快照合存在 B50/snapshots.json 一个文件里（顶层数组、每条自带 Date），
+/// 旧版按天生成的文件在首次读写时自动迁移进来。
 /// </summary>
 public class B50ServiceTests
 {
     private static SongData Song(float level, uint score) => new() { Level = level, Score = score };
+
+    /// <summary>清掉 B50 目录，保证每个测试从"没有任何快照文件"开始。</summary>
+    private static void CleanB50Dir()
+    {
+        if (Directory.Exists(TestData.B50Dir)) Directory.Delete(TestData.B50Dir, recursive: true);
+    }
 
     // ===== SinglePtt：纯函数，边界值逐个钉死 =====
 
@@ -52,7 +61,7 @@ public class B50ServiceTests
         Assert.Equal(2.2, B50Service.SinglePtt(new SongData { Level = null, Score = 10_000_000 }), 9);
     }
 
-    // ===== ComputeCurrent / Save / LoadAll：走真实文件 =====
+    // ===== ComputeCurrent：走真实文件 =====
 
     [Fact]
     public void ComputeCurrent_NoSongs_ReturnsNull()
@@ -129,9 +138,12 @@ public class B50ServiceTests
         }
     }
 
+    // ===== 合并快照文件：保存 / 读取 / 同日替换 =====
+
     [Fact]
     public void Save_Then_LoadAll_RoundTrips()
     {
+        CleanB50Dir();
         TestData.DeleteIfExists(TestData.SongsJson);
         SongDataService.SaveAll(
         [
@@ -146,7 +158,8 @@ public class B50ServiceTests
 
             string path = service.Save(snapshot!);
             Assert.True(File.Exists(path));
-            Assert.EndsWith("B50.json", path);
+            // 所有快照合存在同一个文件里
+            Assert.Equal(TestData.SnapshotsJson, path);
 
             List<B50Snapshot> all = service.LoadAll();
             B50Snapshot loaded = Assert.Single(all);
@@ -157,26 +170,114 @@ public class B50ServiceTests
         finally
         {
             TestData.DeleteIfExists(TestData.SongsJson);
-            // 快照按"当天日期"命名，同一天重复跑会覆盖——清掉整个目录避免残留干扰 LoadAll 断言
-            if (Directory.Exists(TestData.B50Dir)) Directory.Delete(TestData.B50Dir, recursive: true);
+            CleanB50Dir();
         }
     }
 
     [Fact]
-    public void LoadAll_CorruptedSnapshot_SkipsItWithoutThrowing()
+    public void Save_MergesIntoSingleFile_ReplacesSameDaySnapshot()
     {
+        CleanB50Dir();
+
+        try
+        {
+            B50Service service = new();
+
+            // 两天的快照分别保存
+            service.Save(new B50Snapshot { Date = new DateTime(2026, 1, 1), TotalPtt = 10.0 });
+            service.Save(new B50Snapshot { Date = new DateTime(2026, 1, 2), TotalPtt = 11.0 });
+
+            List<B50Snapshot> all = service.LoadAll();
+            Assert.Equal(2, all.Count);
+            // 按日期升序
+            Assert.Equal(new DateTime(2026, 1, 1), all[0].Date);
+            Assert.Equal(new DateTime(2026, 1, 2), all[1].Date);
+
+            // B50 目录里只有 snapshots.json 一个 JSON，不再一天一个文件
+            string[] jsonFiles = Directory.GetFiles(TestData.B50Dir, "*.json");
+            Assert.Single(jsonFiles);
+            Assert.Equal(TestData.SnapshotsJson, jsonFiles[0]);
+
+            // 同一天重复生成：替换当天那条，别的快照不动（一天仍只有一份）
+            service.Save(new B50Snapshot { Date = new DateTime(2026, 1, 1), TotalPtt = 99.0 });
+            all = service.LoadAll();
+            Assert.Equal(2, all.Count);
+            Assert.Equal(99.0, all[0].TotalPtt, 9);
+            Assert.Equal(11.0, all[1].TotalPtt, 9);
+        }
+        finally
+        {
+            CleanB50Dir();
+        }
+    }
+
+    [Fact]
+    public void LoadAll_MigratesLegacyPerDayFiles_IntoCombinedFile()
+    {
+        CleanB50Dir();
+        Directory.CreateDirectory(TestData.B50Dir);
+
+        try
+        {
+            // 旧版格式：一天一个「yyyy-MM-ddB50.json」
+            File.WriteAllText(Path.Combine(TestData.B50Dir, "2025-12-01B50.json"),
+                JsonConvert.SerializeObject(new B50Snapshot { Date = new DateTime(2025, 12, 1), TotalPtt = 5.0 }));
+            File.WriteAllText(Path.Combine(TestData.B50Dir, "2025-12-02B50.json"),
+                JsonConvert.SerializeObject(new B50Snapshot { Date = new DateTime(2025, 12, 2), TotalPtt = 6.0 }));
+
+            List<B50Snapshot> all = new B50Service().LoadAll();
+
+            // 两份旧快照都迁移进合并文件，按日期升序
+            Assert.Equal(2, all.Count);
+            Assert.Equal(5.0, all[0].TotalPtt, 9);
+            Assert.Equal(6.0, all[1].TotalPtt, 9);
+
+            // 合并文件已写出，迁移成功的旧文件已删除
+            Assert.True(File.Exists(TestData.SnapshotsJson));
+            Assert.False(File.Exists(Path.Combine(TestData.B50Dir, "2025-12-01B50.json")));
+            Assert.False(File.Exists(Path.Combine(TestData.B50Dir, "2025-12-02B50.json")));
+        }
+        finally
+        {
+            CleanB50Dir();
+        }
+    }
+
+    [Fact]
+    public void LoadAll_LegacyCorruptedFile_SkipsItWithoutThrowing()
+    {
+        CleanB50Dir();
         Directory.CreateDirectory(TestData.B50Dir);
         string bad = Path.Combine(TestData.B50Dir, "2020-01-01B50.json");
         File.WriteAllText(bad, "{ not json at all");
 
         try
         {
-            // 损坏文件被跳过，不抛异常，也不混进结果
+            // 损坏的旧文件被跳过：不迁移、不抛异常、也不混进结果（文件留在原地由用户处理）
+            Assert.Empty(new B50Service().LoadAll());
+            Assert.True(File.Exists(bad));
+        }
+        finally
+        {
+            CleanB50Dir();
+        }
+    }
+
+    [Fact]
+    public void LoadAll_CorruptedCombinedFile_ReturnsEmptyWithoutThrowing()
+    {
+        CleanB50Dir();
+        Directory.CreateDirectory(TestData.B50Dir);
+        File.WriteAllText(TestData.SnapshotsJson, "{ not json at all");
+
+        try
+        {
+            // 合并文件损坏时当作没有快照，不抛异常
             Assert.Empty(new B50Service().LoadAll());
         }
         finally
         {
-            TestData.DeleteIfExists(bad);
+            CleanB50Dir();
         }
     }
 }

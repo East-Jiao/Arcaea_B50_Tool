@@ -51,7 +51,9 @@ namespace Arcaea_B50_Tool.View
             string? pngPath = null;
             try
             {
-                pngPath = System.IO.Path.ChangeExtension(jsonPath, ".png");
+                // 海报仍按快照日期命名（yyyy-MM-ddB50.png）：JSON 已合并成 snapshots.json，
+                // 不能再从 JSON 路径推 PNG 名，否则所有日期的海报会互相覆盖成 snapshots.png
+                pngPath = System.IO.Path.Combine(B50Service.B50Directory, $"{snapshot.Date:yyyy-MM-dd}B50.png");
                 B50PosterExporter.Save(snapshot, pngPath);
             }
             catch (Exception e)

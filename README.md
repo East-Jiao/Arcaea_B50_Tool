@@ -8,8 +8,9 @@
 | --- | --- |
 | 查看信息 | 把 `songs.json` 里所有成绩渲染成一行 5 个、等宽等高的卡片墙；点卡片进入编辑，卡片右上角 ✕ 删除 |
 | 添加曲目 | 录入曲名/曲师/谱师/难度/定数/分数/曲绘，写入 `songs.json` |
-| 生成B50 | 实时按成绩算出当前 B50 并展示，一键保存当日快照到 `B50/` 文件夹 |
+| 生成B50 | 实时按成绩算出当前 B50 并展示，一键把当日快照存进 `B50/snapshots.json`（所有快照合存在这一个文件里） |
 | B50趋势 | 读取所有快照，用折线图展示总 ptt 随日期的变化 |
+| 牌子 | 自定义成就：一行两个的图片卡片；每个牌子 = 一张图片 + 一组需求歌曲（各带目标分数），详情页按"当前分数 / 目标分数"追踪完成进度 |
 | 设置 | 深浅色主题切换、开机自启 |
 
 主题主色调为**淡蓝 · 白 · 粉**，支持深浅色一键切换。
@@ -31,8 +32,9 @@ dotnet run
 dotnet test Arcaea_B50_Tool.Tests
 ```
 
-覆盖难度配色、B50 算法边界、songs.json 原子写与损坏保护、曲绘加载/缩略图/缓存失效、
-主窗口导航状态机（死循环回归防线）。文件型测试都写在测试输出目录下并自行清理，不会碰真实数据。
+覆盖难度配色、B50 算法边界、songs.json 原子写与损坏保护、合并快照文件与旧文件迁移、
+牌子库增删改与图片落盘、曲绘加载/缩略图/缓存失效、主窗口导航状态机（死循环回归防线）。
+文件型测试都写在测试输出目录下并自行清理，不会碰真实数据。
 
 ### 构建安装包（Release）
 
@@ -54,8 +56,11 @@ Arcaea_B50_Tool/
 │  ├─ SongDataService.cs      #   songs.json 的读取 + 原子写回
 │  ├─ AddInfoModel.cs         #   记录增删改 + 曲绘落盘（格式识别、共享曲绘规则）
 │  ├─ B50Snapshot.cs          #   B50 快照的数据结构
-│  ├─ B50Service.cs           #   B50 计算 + 快照保存/读取（算法常量在这里）
+│  ├─ B50Service.cs           #   B50 计算 + 合并快照文件的保存/读取/旧文件迁移（算法常量在这里）
 │  ├─ B50PosterExporter.cs    #   把快照排成海报长图（导出 PNG）
+│  ├─ Medal.cs                #   牌子的数据结构（图片 + 需求歌曲与目标分数）
+│  ├─ MedalService.cs         #   牌子增删改 + 牌子图片落盘（Image/Medals/）
+│  ├─ MedalImageStore.cs      #   牌子图片加载（异步解码 + 缓存）
 │  ├─ DifficultyPalette.cs    #   难度 → 颜色映射
 │  ├─ CoverImageStore.cs      #   曲绘加载（缩略图缓存，缺失回退默认图）
 │  └─ SettingsService.cs      #   设置读写 + 主题切换 + 开机自启
@@ -67,6 +72,14 @@ Arcaea_B50_Tool/
 │  ├─ GenB50ViewModel.cs      #   生成B50页
 │  ├─ B50EntryViewModel.cs    #   生成B50页的单张卡片
 │  ├─ ChartB50ViewModel.cs    #   B50趋势页
+│  ├─ MedalsViewModel.cs      #   牌子列表页
+│  ├─ MedalCardViewModel.cs   #   牌子列表页的单张卡片（整张卡就是一张图）
+│  ├─ AddMedalViewModel.cs    #   添加/修改牌子表单
+│  ├─ MedalSongRowViewModel.cs #  牌子表单里的一行需求歌曲（勾选 + 目标分数）
+│  ├─ MedalSongPickerViewModel.cs # 选歌页
+│  ├─ MedalSongPickerCardViewModel.cs # 选歌页的单张歌曲卡片（带勾选态）
+│  ├─ MedalDetailViewModel.cs #   牌子详情页
+│  ├─ MedalSongStatusViewModel.cs # 详情页里的一行完成状态（当前/目标分数）
 │  └─ SettingsViewModel.cs    #   设置页
 ├─ View/                      # 对应的 UserControl 界面
 ├─ Theme/
@@ -83,10 +96,12 @@ installer/                    # Inno Setup 安装包脚本 + 一键构建
 ```
 Data/songs.json         # 所有成绩
 Data/settings.json      # 设置（主题、自启）
+Data/medals.json        # 所有牌子（图片文件名 + 需求歌曲与目标分数）
 Image/Base/曲名.jpg     # 曲绘，按上传时那份原样存（扩展名按图片真实格式，可能是 png/webp…）
 Image/Thumbs/曲名.jpg   # 加载用的缩略图缓存（192 宽，删掉会自动重建）
+Image/Medals/medal_*.png # 牌子图片，文件名由服务生成（medal_时间戳_随机串.扩展名）
 Image/default.png       # 没传曲绘时的兜底图，构建时自动复制过来
-B50/yyyy-MM-ddB50.json  # 每天生成的 B50 快照
+B50/snapshots.json      # 所有 B50 快照，合存在这一个文件里（顶层数组，每条自带 Date）
 B50/yyyy-MM-ddB50.png   # 同一天快照排成海报长图（2 倍分辨率）
 ```
 
@@ -169,33 +184,39 @@ WPF 渲染 `ContentControl` 内容时的规则是：拿内容的**实际类型**
 点"生成并保存 B50"时：
 
 1. `ComputeCurrent()` 算出当前 B50；
-2. `Save()` 序列化成 JSON，写入 `B50/yyyy-MM-ddB50.json`（例如 `2026-09-13B50.json`）。**同一天重复生成会覆盖旧文件**，即一天一份快照；
-3. 保存完成事件 `SnapshotSaved` 带上快照抛给视图，视图用 `B50PosterExporter.Save` 排一张**海报长图**导出成同名 PNG：顶部统计 + 卡片墙 + 落款，铺一层淡蓝白粉渐变底，按 2 倍分辨率渲染（`RenderTargetBitmap`：建位图、`Render(visual)`、PNG 编码器落盘）。海报是 **离屏排版**的——根节点自带不透明背景和渐变，不依赖当前窗口，也不受深浅色主题影响。
+2. `Save()` 把快照写进 **`B50/snapshots.json`——所有快照合存在这一个文件里**（顶层是快照数组，每条自带 `Date`，趋势图就是靠解析日期排出时间轴的）。同一天重复生成会**替换当天那条**，其余快照原样保留，即一天仍只有一份快照。整个文件先写 `.tmp` 再原子替换，写一半崩了不会留下半截 JSON；
+3. 保存完成事件 `SnapshotSaved` 带上快照抛给视图，视图用 `B50PosterExporter.Save` 排一张**海报长图**导出成 `B50/yyyy-MM-ddB50.png`：顶部统计 + 卡片墙 + 落款，铺一层淡蓝白粉渐变底，按 2 倍分辨率渲染（`RenderTargetBitmap`：建位图、`Render(visual)`、PNG 编码器落盘）。海报是 **离屏排版**的——根节点自带不透明背景和渐变，不依赖当前窗口，也不受深浅色主题影响。注意 PNG 仍按快照日期命名（不能从 JSON 路径推——JSON 已经合并成 snapshots.json 了，否则所有日期的海报会互相覆盖）；
 4. 弹窗列出 JSON 和 PNG 路径，选"是"用 `Process.Start`（`UseShellExecute = true`）在资源管理器里打开 B50 文件夹。顶部还有常驻的"打开B50文件夹"按钮，走同一个 `B50Service.OpenFolder()`。
 
+> **旧文件自动迁移**：早期版本一天一个 `yyyy-MM-ddB50.json`。`B50Service` 在首次读/写时会检查：`snapshots.json` 还不存在、但目录里有旧的按天 JSON，就把它们逐个反序列化、按日期排序合并进 `snapshots.json`，迁移成功的旧文件删除；损坏的旧文件不迁移也不删除，留在原地由用户处理。迁移是幂等的，只在合并文件缺失时执行。
+>
+> 合并文件损坏时：读取路径（`LoadAll`）当作没有快照、不抛异常；保存路径会先把损坏文件改名留底（`snapshots.corrupt-时间戳.bak`）再写新文件——原子写已经挡住了"写一半"的损坏，留底防的是外部因素，万一还能手工救回。
+>
 > 导出前 VM 会先 `await` 卡片墙所有曲绘的加载任务（`B50EntryViewModel.ImageTask`），把缓存捂热再同步排版；否则海报会带着一片空白卡片出门——图片是异步解码的，排版是同步的，不等就来不及。
 >
 > 视图逻辑为什么写在 code-behind：导出图片需要引用视觉元素 / 需要弹窗，MVVM 里 ViewModel 不该碰 UI 对象，所以 VM 只抛"保存完成"事件，视图订阅后干活。这也是"事件跨层传话"的第二次应用。
 
-JSON 结构（`Model/B50Snapshot.cs`）：
+JSON 结构（`Model/B50Snapshot.cs`，`B50/snapshots.json` 顶层是它的数组）：
 
 ```json
-{
-  "Date": "2026-09-13T00:00:00",
-  "TotalPtt": 13.42,
-  "AvgBest10": 13.60213,
-  "AvgBest50": 13.1,
-  "Entries": [
-    {
-      "Rank": 1,
-      "SongName": "aaa",
-      "Difficulty": "Future",
-      "Level": 12.0,
-      "Score": 9984058,
-      "Ptt": 12.02
-    }
-  ]
-}
+[
+  {
+    "Date": "2026-09-13T00:00:00",
+    "TotalPtt": 13.42,
+    "AvgBest10": 13.60213,
+    "AvgBest50": 13.1,
+    "Entries": [
+      {
+        "Rank": 1,
+        "SongName": "aaa",
+        "Difficulty": "Future",
+        "Level": 12.0,
+        "Score": 9984058,
+        "Ptt": 12.02
+      }
+    ]
+  }
+]
 ```
 
 ## 5. B50 趋势图（LiveCharts2）
@@ -280,6 +301,31 @@ YAxes  = [ new Axis { Name = "B50" } ];
 
 两处布局细节保证卡片**严格等宽等高、不被内容撑变形**：一是 `Button` 默认 `HorizontalContentAlignment="Center"`，会把内容按"期望宽度"居中——短曲名的卡内容窄就显得窄，必须改成 `"Stretch"` 让 Border 永远撑满格子；二是文字区必须用**带宽度约束的容器**（`Grid` 的 `*` 列 + `TextTrimming`），不能裸用横向 `StackPanel`——`StackPanel` 会按子元素的完整文本宽度测量，长曲名会把卡片撑得比格子更宽。查看信息页顶部的搜索框绑定 `SearchText`（`UpdateSourceTrigger=PropertyChanged` 边打字边过滤），正则写错时退回普通“包含”匹配。
 
+## 10. 牌子（自定义成就）
+
+牌子 = **一张图片 + 一组需求歌曲**（每首带一个目标分数）。牌子没有名字，图片就是它的身份。
+
+**数据**（`Model/Medal.cs`、`Model/MedalService.cs`）：记录存在 `Data/medals.json`，每条牌子有稳定 `Id`（Guid，增删改都按它定位，不靠图片文件名或曲目列表去猜）、`ImageFile`（图片在 `Image/Medals/` 下的文件名）、`Created` 和 `Songs`（`MedalSong`：曲名 + 难度 + `TargetScore`）。图片文件名由服务生成（`medal_时间戳_随机串.扩展名`），扩展名按魔数识别——和曲绘共用 `AddInfoModel.DetectExtension` 那一套。写入走原子替换；读到损坏的 medals.json 时**写路径直接中止**（和 AddInfoModel 同一原则：不把用户剩下能救的数据一起覆盖掉），读路径当作空列表。牌子图片的加载单独走 `MedalImageStore`：牌子数量少，不需要曲绘那套缩略图体系，只要异步解码 + 按「路径 + 修改时间」缓存 + 限流，换图/删图后 `Invalidate` 清缓存。
+
+**页面流**（都在"牌子"板块内换 `CurrentView`，侧边栏"牌子"保持点亮）：
+
+```
+牌子列表（一行两个、整张卡只有图片）
+  ├─ 点卡片 ──────────→ 详情页：牌子图片 + 未完成/已完成列表（当前分数 / 目标分数）
+  │                        ├─ 修改牌子 ──→ 编辑表单 ──保存──→ 回到这个牌子的详情页
+  │                        └─ 删除牌子 ──（确认）──→ 回列表页
+  └─ 添加牌子 ────────→ 添加表单：第一栏上传图片，下方需求歌曲列表
+                           └─ 添加歌曲 ──→ 选歌页 ──完成──→ 回到同一个表单实例
+```
+
+几个关键设计：
+
+- **选歌页直接操作表单的列表**：`MedalSongPickerViewModel` 构造时拿着 `AddMedalViewModel` 的引用，点卡片就调表单的 `ToggleSong`（勾选 = 加一行、取消 = 移除一行），卡片的对勾高亮实时跟着变。表单实例由 `MainViewModel` 的 `_medalEditor` 字段暂存——选歌页只是换掉 `CurrentView`，表单没被丢弃，点"完成"原样换回来，已勾的歌和目标分数都还在。离开牌子板块（点别的导航）时 `_medalEditor` 置空作废。
+- **选歌页 = 查看信息的卡片墙 + 勾选态**：把 `songs.json` 里每首歌每个难度的谱面信息（曲绘/曲名/难度/定数/分数/ptt）排成一行 5 个的卡片，已勾选的卡片粉边 + 右上角对勾；顶部搜索框和查看信息页同一套正则过滤。而表单里的列表只展示**曲名 + 难度 + 目标分数输入框**——选歌用卡片，录入目标分数用紧凑列表，各干各的。
+- **目标分数在保存时统一校验**：每行必须填 1 ~ 10,010,000 的分数（和曲目分数同一套上限，允许输入 `09'800'000` 这种带撇号的显示格式）。新增牌子必须传图片；修改牌子不换图则沿用原图片文件（`UpdateMedal` 里 `ImageData` 为空就不动图），换了图先写新图、成功后再删旧图，不留孤儿文件。
+- **完成状态现查，不落库**：详情页的"当前分数"每次打开都从 `songs.json` 按「曲名+难度」现查——成绩是活的，牌子记录里只存目标。当前分数 ≥ 目标分数即"已完成"，歌还没录入算未完成；列表按未完成在前、已完成后分组，顶部显示"已完成 X / N"。
+- **取消勾选即移除**：表单列表每行的勾选框取消勾选时，行 VM 通过 `RequestRemove` 事件通知表单把自己从集合里移除（行 VM 不直接持有集合，移除逻辑留在表单那边）。
+
 ## 常见修改点
 
 | 想改什么 | 去哪改 |
@@ -287,8 +333,10 @@ YAxes  = [ new Axis { Name = "B50" } ];
 | 主题颜色 | `Theme/Light.xaml` / `Theme/Dark.xaml` |
 | 难度颜色 | `Model/DifficultyPalette.cs` |
 | B50 公式 | `Model/B50Service.cs` 顶部三个常量与 `ComputeCurrent()` |
-| 快照文件名规则 | `B50Service.Save()` |
+| 快照存储规则 | `B50Service.Save()`（合并文件、同日替换、旧文件迁移都在这） |
 | 卡片尺寸/每行列数 | 对应 View 的 `Height="80"`、`UniformGrid Columns="5"` |
+| 牌子卡片尺寸/每行列数 | `MedalsView.xaml` 的 `Height="240"`、`UniformGrid Columns="2"` |
+| 牌子目标分数上限 | `MedalSongRowViewModel.TryGetTargetScore()` |
 | 图表样式 | `ViewModel/ChartB50ViewModel.cs` 的颜色与 Axis 设置（`Fill = null` 别去掉） |
 | 缩略图尺寸 | `CoverImageStore.ThumbnailWidth`，改完删掉 `Image/Thumbs/` |
 | 支持的曲绘格式 | `CoverImageStore.Extensions` 和 `AddInfoModel.DetectExtension` **两处一起改** |

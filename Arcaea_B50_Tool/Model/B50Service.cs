@@ -9,6 +9,8 @@ namespace Arcaea_B50_Tool.Model
 {
     /// <summary>
     /// 负责 B50 的计算、快照保存与历史读取。
+    /// 所有快照合存在同一个文件 B50/snapshots.json 里（顶层是快照数组，每条自带 Date），
+    /// 不再一天一个 JSON。旧版按天生成的「yyyy-MM-ddB50.json」会在首次读写时自动迁移进来。
     /// </summary>
     public class B50Service
     {
@@ -19,6 +21,9 @@ namespace Arcaea_B50_Tool.Model
         public const double ClearBonus = 0.2d;       // 通关奖励，一律 +0.2
 
         public static string B50Directory => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "B50");
+
+        /// <summary>合并快照文件：B50/snapshots.json，顶层是 B50Snapshot 数组。</summary>
+        private static string SnapshotsPath => Path.Combine(B50Directory, "snapshots.json");
 
         /// <summary>
         /// 单曲 ptt（通关奖励一律 +0.2）：
@@ -76,13 +81,22 @@ namespace Arcaea_B50_Tool.Model
             };
         }
 
-        /// <summary>保存快照到 B50 目录，文件名为“日期B50.json”，同一天重复生成会覆盖。</summary>
+        /// <summary>
+        /// 保存快照到合并文件：同一天重复生成会替换当天那条（一天仍只有一份快照），
+        /// 其余快照原样保留，整体按日期升序写回。返回 snapshots.json 的路径。
+        /// </summary>
         public string Save(B50Snapshot snapshot)
         {
             Directory.CreateDirectory(B50Directory);
-            string filePath = Path.Combine(B50Directory, $"{snapshot.Date:yyyy-MM-dd}B50.json");
-            File.WriteAllText(filePath, JsonConvert.SerializeObject(snapshot, Formatting.Indented));
-            return filePath;
+            EnsureMigrated();
+
+            List<B50Snapshot> all = LoadSnapshots(quarantineCorrupt: true);
+            all.RemoveAll(s => s.Date.Date == snapshot.Date.Date);
+            all.Add(snapshot);
+            all.Sort((a, b) => a.Date.CompareTo(b.Date));
+
+            WriteSnapshots(all);
+            return SnapshotsPath;
         }
 
         /// <summary>在资源管理器里打开 B50 文件夹（不存在则先创建）。</summary>
@@ -92,25 +106,109 @@ namespace Arcaea_B50_Tool.Model
             Process.Start(new ProcessStartInfo { FileName = B50Directory, UseShellExecute = true });
         }
 
-        /// <summary>读取 B50 目录下所有快照，按日期升序。</summary>
+        /// <summary>读取全部快照，按日期升序。</summary>
         public List<B50Snapshot> LoadAll()
         {
-            var snapshots = new List<B50Snapshot>();
-            if (!Directory.Exists(B50Directory)) return snapshots;
+            EnsureMigrated();
+            return LoadSnapshots(quarantineCorrupt: false);
+        }
+
+        /// <summary>
+        /// 读取合并快照文件。quarantineCorrupt=true（保存路径）时，文件损坏会先改名留底
+        /// （snapshots.corrupt-时间戳.bak）再当作空列表——原子写已经挡住了"写一半"的损坏，
+        /// 这里防的是外部因素，留底是为了万一还能手工救回；读取路径不做改名，保持只读。
+        /// </summary>
+        private static List<B50Snapshot> LoadSnapshots(bool quarantineCorrupt)
+        {
+            if (!File.Exists(SnapshotsPath)) return [];
+
+            string json;
+            try
+            {
+                json = File.ReadAllText(SnapshotsPath);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return [];
+            }
+
+            try
+            {
+                List<B50Snapshot> snapshots = JsonConvert.DeserializeObject<List<B50Snapshot>>(json) ?? [];
+                snapshots.Sort((a, b) => a.Date.CompareTo(b.Date));
+                return snapshots;
+            }
+            catch (JsonException)
+            {
+                if (quarantineCorrupt)
+                {
+                    try
+                    {
+                        File.Move(SnapshotsPath, $"{SnapshotsPath}.corrupt-{DateTime.Now:yyyyMMddHHmmss}.bak");
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // 留底失败就算了，不能挡住正常保存
+                    }
+                }
+                return [];
+            }
+        }
+
+        /// <summary>原子写合并快照文件：先写 .tmp 再整体替换，避免写一半崩了留下半截 JSON。</summary>
+        private static void WriteSnapshots(List<B50Snapshot> snapshots)
+        {
+            string tempPath = SnapshotsPath + ".tmp";
+            File.WriteAllText(tempPath, JsonConvert.SerializeObject(snapshots, Formatting.Indented));
+            File.Move(tempPath, SnapshotsPath, overwrite: true);
+        }
+
+        /// <summary>
+        /// 把旧版按天生成的快照文件（B50 目录下除 snapshots.json 外的 *.json）迁移进合并文件。
+        /// 只在 snapshots.json 还不存在时执行；迁移成功的旧文件删除，损坏的留在原地不动。
+        /// </summary>
+        private static void EnsureMigrated()
+        {
+            if (File.Exists(SnapshotsPath)) return;
+            if (!Directory.Exists(B50Directory)) return;
+
+            var migrated = new List<B50Snapshot>();
+            var migratedFiles = new List<string>();
 
             foreach (string filePath in Directory.GetFiles(B50Directory, "*.json"))
             {
+                if (string.Equals(Path.GetFileName(filePath), "snapshots.json", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 try
                 {
-                    var snapshot = JsonConvert.DeserializeObject<B50Snapshot>(File.ReadAllText(filePath));
-                    if (snapshot != null) snapshots.Add(snapshot);
+                    B50Snapshot? snapshot = JsonConvert.DeserializeObject<B50Snapshot>(File.ReadAllText(filePath));
+                    if (snapshot == null) continue;
+                    migrated.Add(snapshot);
+                    migratedFiles.Add(filePath);
                 }
                 catch (JsonException)
                 {
-                    // 单个文件损坏时跳过，不影响其它快照
+                    // 损坏的旧文件不迁移也不删除，留在原地由用户自行处理
                 }
             }
-            return snapshots.OrderBy(s => s.Date).ToList();
+
+            if (migrated.Count == 0) return;
+
+            migrated.Sort((a, b) => a.Date.CompareTo(b.Date));
+            WriteSnapshots(migrated);
+
+            foreach (string filePath in migratedFiles)
+            {
+                try
+                {
+                    File.Delete(filePath);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // 旧文件删不掉不影响使用：合并文件已经写好，下次 LoadAll 只认合并文件
+                }
+            }
         }
     }
 }
