@@ -1,0 +1,236 @@
+<UserControl x:Class="Arcaea_B50_Tool.View.VersionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource TextPrimary}">
+    <UserControl.Resources>
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource NavBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="Padding" Value="15,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource NavChecked}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource AccentPink}"/>
+            <Setter Property="Foreground" Value="#302536"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+        <Style x:Key="Card" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="6"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorder}"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <DataTemplate x:Key="VersionCard">
+            <Button Style="{StaticResource Card}" CommandParameter="{Binding}"
+                    Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                <Border Style="{StaticResource Panel}" Padding="0" Margin="0">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="18,12">
+                            <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"
+                                       Text="{Binding Count, StringFormat={}{0} 个谱面}" Margin="12,0,0,0"/>
+                            <TextBlock FontSize="18" FontWeight="Bold" Text="{Binding Version.Name}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <Grid Height="176">
+                            <Border Background="{DynamicResource NavBackground}" CornerRadius="9,9,0,0">
+                                <TextBlock Text="{Binding Version.Name}" Margin="20" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" HorizontalAlignment="Center"
+                                           FontSize="36" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Image Source="{Binding Image}" Stretch="Uniform"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Button>
+        </DataTemplate>
+        <DataTemplate x:Key="VersionSong">
+            <Button Style="{StaticResource Card}" ToolTip="{Binding Description}" CommandParameter="{Binding}"
+                    Command="{Binding DataContext.ClickSongCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                <Border x:Name="Frame" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}"
+                        BorderThickness="1" CornerRadius="6" Height="88">
+                    <Grid>
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SongCardBody}"/>
+                        <Border x:Name="Check" Width="18" Height="18" CornerRadius="5" Margin="4"
+                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Visibility="{Binding DataContext.IsEditing, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibility}}"
+                                BorderThickness="1" BorderBrush="{DynamicResource TextSecondary}">
+                            <TextBlock Text="✓" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"
+                                       Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"/>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Button>
+            <DataTemplate.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding DataContext.IsEditing, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True"/>
+                        <Condition Binding="{Binding IsSelected}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="Check" Property="Background" Value="{DynamicResource AccentPink}"/>
+                    <Setter TargetName="Check" Property="BorderBrush" Value="{DynamicResource AccentPink}"/>
+                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentPink}"/>
+                    <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
+                </MultiDataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource AccentPink}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <Border DockPanel.Dock="Top" Style="{StaticResource Panel}">
+            <Grid>
+                <DockPanel Visibility="{Binding IsList, Converter={StaticResource BoolToVisibility}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="添加版本" Command="{Binding AddCommand}"/>
+                    <TextBlock Text="版本" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Visibility="{Binding IsDetail, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="‹  返回" Command="{Binding BackCommand}"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="编辑" Command="{Binding EditCommand}"/>
+                    <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Margin="12,0"/>
+                </DockPanel>
+                <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel>
+                        <TextBlock Text="版本名称" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Button DockPanel.Dock="Right" Content="保存" Style="{StaticResource Primary}" Command="{Binding SaveCommand}"/>
+                        <Button DockPanel.Dock="Right" Content="取消" Command="{Binding BackCommand}"/>
+                        <Button DockPanel.Dock="Right" Content="{Binding CoverLabel}" Command="{Binding ChooseCoverCommand}"/>
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0" MaxLength="80"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,10,0,0">
+                        <Button DockPanel.Dock="Right" Content="删除版本" Command="{Binding DeleteCommand}"
+                                Visibility="{Binding CanDelete, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="全选" Command="{Binding SelectAllCommand}" ToolTip="勾选当前搜索结果"/>
+                        <Button Content="取消全选" Command="{Binding ClearSelectionCommand}" ToolTip="取消勾选当前搜索结果"/>
+                        <TextBlock Text="{Binding SelectedCount, StringFormat=已选 {0} 个谱面}" Margin="12,0" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid>
+            <Grid Visibility="{Binding IsList, Converter={StaticResource BoolToVisibility}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Versions}" ItemTemplate="{StaticResource VersionCard}" VerticalAlignment="Top">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </ScrollViewer>
+                <TextBlock Text="点击右上角「添加版本」，为谱面分组" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Versions.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+            <DockPanel>
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsList}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
+                <DockPanel DockPanel.Dock="Top" Margin="6,0,6,6">
+                    <TextBlock Text="搜索曲名（支持正则）" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                </DockPanel>
+                <Grid>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource VersionSong}" VerticalAlignment="Top">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Setter Property="Text" Value="没有匹配的曲目"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Cards.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SearchText}" Value="">
+                                        <Setter Property="Text" Value="还没有谱面，点击右上角「编辑」选择曲目"/>
+                                    </DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsEditing}" Value="True"/>
+                                            <Condition Binding="{Binding SearchText}" Value=""/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Text" Value="请先在「添加曲目」中录入成绩"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

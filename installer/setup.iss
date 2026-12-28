@@ -13,7 +13,7 @@
 ; - 安装包只带程序本体，不带任何用户数据——新装机器从空白开始。
 
 #define MyAppName "Arcaea B50 Tool"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppExeName "Arcaea_B50_Tool.exe"
 #define MyAppPublisher "East-Jiao"
 #define MyAppURL "https://github.com/East-Jiao/Arcaea_B50_Tool"
@@ -53,7 +53,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; bin\Publish 由 build-installer.ps1 生成（dotnet publish 自包含输出）
-Source: "..\Arcaea_B50_Tool\bin\Publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\Arcaea_B50_Tool\bin\Publish\*"; DestDir: "{app}"; Excludes: "\Data,\B50,\Image,*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+Source: "..\Arcaea_B50_Tool\bin\Publish\Image\default.png"; DestDir: "{app}\Image"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

@@ -18,7 +18,7 @@ internal static class TestData
     public static string SongsJson => Path.Combine(DataDir, "songs.json");
     public static string MedalsJson => Path.Combine(DataDir, "medals.json");
     public static string ImageBaseDir => Path.Combine(BaseDir, "Image", "Base");
-    public static string MedalsImageDir => Path.Combine(BaseDir, "Image", "Medals");
+    public static string VersionsJson => Path.Combine(DataDir, "versions.json");
     public static string ThumbsDir => Path.Combine(BaseDir, "Image", "Thumbs");
     public static string DefaultImage => Path.Combine(BaseDir, "Image", "default.png");
     public static string B50Dir => Path.Combine(BaseDir, "B50");

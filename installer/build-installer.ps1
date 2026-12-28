@@ -1,6 +1,6 @@
 ﻿# 一键构建 Release 安装包：dotnet publish（自包含 win-x64）→ Inno Setup 打包。
 # 用法：powershell -ExecutionPolicy Bypass -File build-installer.ps1 [-Iscc "路径\ISCC.exe"]
-# 产物：installer\output\Arcaea_B50_Tool_Setup_1.0.0.exe
+# 产物：installer\output\Arcaea_B50_Tool_Setup_1.1.0.exe
 
 param(
     [string]$Iscc = ""
@@ -39,7 +39,7 @@ Write-Host "==> ISCC $($Iscc)"
 & $Iscc (Join-Path $PSScriptRoot "setup.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败（退出码 $LASTEXITCODE）" }
 
-$setup = Join-Path $PSScriptRoot "output\Arcaea_B50_Tool_Setup_1.0.0.exe"
+$setup = Join-Path $PSScriptRoot "output\Arcaea_B50_Tool_Setup_1.1.0.exe"
 if (Test-Path $setup) {
     $sizeMB = [math]::Round((Get-Item $setup).Length / 1MB, 1)
     Write-Host "==> 完成：$setup（$sizeMB MB）"

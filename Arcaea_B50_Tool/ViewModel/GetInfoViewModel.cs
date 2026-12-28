@@ -48,27 +48,22 @@ namespace Arcaea_B50_Tool.ViewModel
 
         private void ApplyFilter()
         {
-            string pattern = SearchText?.Trim() ?? string.Empty;
-            IEnumerable<SongCardViewModel> matched = _allCards;
-
-            if (pattern.Length > 0)
-            {
-                try
-                {
-                    Regex regex = new(pattern, RegexOptions.IgnoreCase);
-                    matched = matched.Where(c => regex.IsMatch(c.SongName));
-                }
-                catch (ArgumentException)
-                {
-                    // 正则还没写完（不合法）时，退回普通的“包含”匹配，避免输入过程一直报错
-                    matched = matched.Where(c => c.SongName.Contains(pattern, StringComparison.OrdinalIgnoreCase));
-                }
-            }
-
             SongCards.Clear();
-            foreach (SongCardViewModel card in matched)
+            foreach (var card in FilterByName(_allCards, SearchText)) SongCards.Add(card);
+        }
+
+        internal static IEnumerable<T> FilterByName<T>(IEnumerable<T> cards, string search) where T : SongCardViewModel
+        {
+            string pattern = search?.Trim() ?? string.Empty;
+            if (pattern.Length == 0) return cards;
+            try
             {
-                SongCards.Add(card);
+                Regex regex = new(pattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+                return cards.Where(c => regex.IsMatch(c.SongName)).ToList();
+            }
+            catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException)
+            {
+                return cards.Where(c => c.SongName.Contains(pattern, StringComparison.OrdinalIgnoreCase));
             }
         }
 

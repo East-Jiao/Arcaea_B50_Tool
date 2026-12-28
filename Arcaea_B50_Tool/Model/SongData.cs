@@ -12,6 +12,7 @@ namespace Arcaea_B50_Tool.Model
         public string? ChartDesigner { get; set; }
         public string? Difficulty { get; set; }
         public float? Level { get; set; }
+        public string? Version { get; set; }
         public uint? Score { get; set; }
         public DateTime? Created { get; set; } = DateTime.Now;
 

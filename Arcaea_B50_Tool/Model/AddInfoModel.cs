@@ -280,6 +280,16 @@ namespace Arcaea_B50_Tool.Model
             }
 
             bool renamed = !string.Equals(original.SongName, updated.SongName, StringComparison.Ordinal);
+            updated.Version = songs[index].Version;
+            if (renamed || original.Difficulty != updated.Difficulty)
+            {
+                try { updated.Version ??= VersionLibrary.LegacyVersionFor(songs[index]); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    LastError = $"无法读取旧版归属，已停止修改：{e.Message}";
+                    return false;
+                }
+            }
             byte[] img = updated.ImageData ?? [];
 
             if (img.Length > 0)
